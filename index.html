@@ -117,7 +117,6 @@ p{margin:0}
   background:radial-gradient(circle at 18% 40%,var(--pink),transparent 45%),radial-gradient(circle at 85% 60%,var(--cyan),transparent 42%)}
 .avatar .card{position:relative;aspect-ratio:1/1;-webkit-mask-image:linear-gradient(to bottom,#000 70%,transparent 99%);mask-image:linear-gradient(to bottom,#000 70%,transparent 99%)}
 .avatar .card img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:50% 100%;filter:drop-shadow(0 20px 40px rgba(0,0,0,.45));transition:transform 1.6s var(--ease)}
-.avatar:hover .card img{transform:scale(1.04)}
 .avatar .ring{position:absolute;inset:-14px;border:1px solid transparent;background:linear-gradient(140deg,var(--pink),transparent 40%,transparent 60%,var(--cyan)) border-box;-webkit-mask:linear-gradient(#000 0 0) padding-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;opacity:.7;border-radius:214px 214px 40px 40px;animation:breathe 6s ease-in-out infinite}
 @keyframes breathe{50%{inset:-22px;opacity:.5}}
 .tag{position:absolute;display:flex;align-items:center;gap:8px;padding:9px 14px;border-radius:12px;background:var(--deep);border:1px solid var(--line);font-size:12px;font-weight:600;white-space:nowrap;box-shadow:0 14px 30px -12px #000a;animation:float 5s ease-in-out infinite}
@@ -864,6 +863,84 @@ a.eg:hover{color:var(--cyan)}
 
   size();
   if (still) drawStill(); else raf = requestAnimationFrame(frame);
+})();
+</script>
+
+<style>
+/* touch / drag the portrait: code spreads out from the touch point like a ripple, and drains back on release */
+.avatar .card{touch-action:pan-y;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+.codefx,.ripfx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:0;--x:50%;--y:50%;--r:0px}
+.codefx{-webkit-mask-image:radial-gradient(circle at var(--x) var(--y),#000 calc(var(--r) - 22px),transparent var(--r));mask-image:radial-gradient(circle at var(--x) var(--y),#000 calc(var(--r) - 22px),transparent var(--r))}
+.ripfx{background:radial-gradient(circle at var(--x) var(--y),transparent calc(var(--r) - 16px),rgba(25,207,220,.55) calc(var(--r) - 3px),rgba(229,79,208,.6) var(--r),transparent calc(var(--r) + 5px));
+  -webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:50% 100%;mask-position:50% 100%}
+</style>
+<script>
+(() => {
+  const card = document.querySelector('.avatar .card'), img = card && card.querySelector('img');
+  if (!card || !img) return;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const cv = document.createElement('canvas'), rip = document.createElement('div');
+  cv.className = 'codefx'; rip.className = 'ripfx'; cv.setAttribute('aria-hidden', 'true'); rip.setAttribute('aria-hidden', 'true');
+  card.append(cv, rip);
+  const SNIP = [
+    'class MyaStudio extends StatelessWidget {', '  @override', '  Widget build(BuildContext context) {', '    return MaterialApp(', '      home: Scaffold(', '        body: Center(child: Text("Ideas into digital products")),',
+    '      ),', '    );', '  }', '}', 'final apps = ["Digital Naap", "HIFZ", "PaisaBol"];', 'Future<void> ship() async {', '  await build.appBundle();', '  await playStore.publish();', '  print("live \u2713");', '}',
+    'const stack = {"flutter", "kotlin", "firebase"};', 'void main() => runApp(const MyaStudio());', 'if (idea.isGood) { build(idea); }', 'return Muhammad.yahya.aslam;'];
+  let W = 0, H = 0, ready = false;
+  function paint() {
+    const dpr = Math.min(devicePixelRatio || 1, 2); W = card.clientWidth; H = card.clientHeight;
+    if (!W || !img.naturalWidth) return;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const cs = getComputedStyle(document.documentElement), hex = n => { const v = cs.getPropertyValue(n).trim().replace('#', ''); return [0, 2, 4].map(i => parseInt(v.slice(i, i + 2), 16)); };
+    const CY = hex('--cyan'), PK = hex('--pink'), FR = hex('--frost'), MI = hex('--mist'), NI = hex('--night');
+    c.fillStyle = `rgba(${NI},.92)`; c.fillRect(0, 0, W, H);
+    const fs = Math.max(9, Math.round(W / 34)), lh = fs * 1.35; c.font = fs + 'px "JetBrains Mono",ui-monospace,Menlo,monospace'; c.textBaseline = 'top';
+    const cw = c.measureText('M').width; let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const KW = /\b(class|extends|final|const|await|async|return|void|if|Future|override|print|build)\b/g;
+    for (let r = 0, y = 0; y < H; r++, y += lh) {
+      const line = SNIP[(r * 3 + 1) % SNIP.length] + '  ' + SNIP[(r * 5 + 2) % SNIP.length];
+      const col = new Array(line.length).fill(0);                       // 0 code, 1 keyword, 2 string, 3 punctuation
+      let m; KW.lastIndex = 0; while ((m = KW.exec(line))) for (let q = m.index; q < m.index + m[0].length; q++) col[q] = 1;
+      const st = /"[^"]*"/g; while ((m = st.exec(line))) for (let q = m.index; q < m.index + m[0].length; q++) col[q] = 2;
+      for (let q = 0; q < line.length; q++) if (col[q] === 0 && /[(){}\[\];,.=>:]/.test(line[q])) col[q] = 3;
+      for (let i = 0, x = 0; x < W; i++, x += cw) {
+        const j = i % line.length, ch = line[j]; if (ch === ' ') continue;
+        const a = .55 + rnd() * .45, k = col[j], rgb = k === 1 ? PK : k === 2 ? FR : k === 3 ? MI : CY;
+        c.fillStyle = `rgba(${rgb},${k === 3 ? a * .8 : a})`;
+        c.fillText(ch, x, y);
+      }
+    }
+    // keep the code only where the portrait is
+    const s = Math.min(W / img.naturalWidth, H / img.naturalHeight), w = img.naturalWidth * s, h = img.naturalHeight * s;
+    c.globalCompositeOperation = 'destination-in'; c.drawImage(img, (W - w) / 2, H - h, w, h); c.globalCompositeOperation = 'source-over';
+    rip.style.webkitMaskImage = rip.style.maskImage = 'url("' + img.src + '")';
+    ready = true;
+  }
+  if (img.complete) paint(); else img.addEventListener('load', paint);
+  addEventListener('resize', () => { ready = false; paint(); });
+
+  let r = 0, target = 0, cx = 0, cy = 0, maxR = 0, raf = 0, last = 0, down = false;
+  function frame(ts) {
+    const dt = Math.min(.05, last ? (ts - last) / 1000 : .016); last = ts;
+    const k = still ? 1 : 1 - Math.exp(-dt * (down ? 3.2 : 4.2));
+    r += (target - r) * k; if (Math.abs(target - r) < .6) r = target;
+    const on = r > 1;
+    cv.style.opacity = rip.style.opacity = on ? 1 : 0;
+    for (const el of [cv, rip]) { el.style.setProperty('--x', cx + 'px'); el.style.setProperty('--y', cy + 'px'); el.style.setProperty('--r', r + 'px'); }
+    rip.style.opacity = on ? String(Math.max(0, 1 - r / maxR * .9)) : 0;
+    if (on || r !== target) raf = requestAnimationFrame(frame); else { raf = 0; last = 0; }
+  }
+  const kick = () => { if (!raf) raf = requestAnimationFrame(frame); };
+  function pos(e) { const b = card.getBoundingClientRect(); cx = e.clientX - b.left; cy = e.clientY - b.top; maxR = Math.hypot(Math.max(cx, W - cx), Math.max(cy, H - cy)) + 30; }
+  const start = e => { if (!ready) paint(); pos(e); down = true; target = maxR; kick(); };
+  const up = () => { if (!down) return; down = false; target = 0; kick(); };
+  card.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') start(e); });          // laptop / desktop: just hover
+  card.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') up(); });
+  card.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; start(e); try { card.setPointerCapture(e.pointerId); } catch (_) {} });  // phone: touch and hold
+  card.addEventListener('pointermove', e => { if (!down) return; const b = card.getBoundingClientRect(); cx = e.clientX - b.left; cy = e.clientY - b.top; kick(); });
+  card.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') up(); }); card.addEventListener('pointercancel', up); card.addEventListener('lostpointercapture', e => { if (e.pointerType !== 'mouse') up(); });
+  card.addEventListener('contextmenu', e => e.preventDefault());
 })();
 </script>
 
